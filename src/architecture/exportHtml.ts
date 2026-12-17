@@ -1,10 +1,10 @@
+import { renderInteractiveSvgDocument } from './exportSvg';
 import {
   ARCH_EDGES,
   ARCH_NODES,
   FRAMEWORKS,
   LAYER_BANDS,
   SCENARIOS,
-  buildExportableSvg,
   computeEdgePath,
   type FrameworkId,
   type ScenarioId,
@@ -193,51 +193,20 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
   }
 
   var computeEdgePath = ${computeEdgePath.toString()};
+  var renderInteractiveSvgDocument = ${renderInteractiveSvgDocument.toString()};
 
   function exportSvgSnapshot() {
-    var fw = getFrameworkById(state.frameworkId);
-    var width = 1200;
-    var height = 845;
-    var palette = {
-      slate: { fill: '#FFFFFF', stroke: '#CBD5E1', text: '#0F172A' },
-      blue: { fill: '#F8FAFF', stroke: '#93C5FD', text: '#1E3A8A' },
-      emerald: { fill: '#F4FBF7', stroke: '#6EE7B7', text: '#065F46' },
-      amber: { fill: '#FFFBEB', stroke: '#FCD34D', text: '#92400E' },
-      indigo: { fill: '#F5F7FF', stroke: '#A5B4FC', text: '#312E81' }
-    };
-    var layerSvg = DATA.LAYER_BANDS.map(function (band) {
-      return '<g><rect x="14" y="' + band.y + '" width="1172" height="' + band.h + '" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" />' +
-        '<text x="28" y="' + (band.y + 28) + '" font-size="13" font-weight="700" fill="#0F172A">' + esc(band.indexLabel + '. ' + band.title) + '</text>' +
-        '<text x="28" y="' + (band.y + 49) + '" font-size="11" fill="#64748B">' + esc(band.subtitle.slice(0, 26)) + '</text></g>';
-    }).join('\\n');
-    var projectContainerSvg =
-      '<rect x="226" y="308" width="662" height="198" rx="10" fill="#ECFDF5" fill-opacity="0.45" stroke="#10B981" stroke-width="1.5" stroke-dasharray="6 4" />' +
-      '<text x="242" y="328" font-size="11" font-weight="700" fill="#065F46">Project A 独立审计项目空间（当前框架: ' + esc(fw.name) + '）</text>' +
-      '<rect x="896" y="308" width="270" height="198" rx="10" fill="#F1F5F9" fill-opacity="0.65" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="6 4" />' +
-      '<text x="910" y="328" font-size="11" font-weight="700" fill="#334155">Project B 隔离边界</text>';
-    var edgesSvg = DATA.ARCH_EDGES.map(function (edge) {
-      var fromNode = getNodeById(edge.from);
-      var toNode = getNodeById(edge.to);
-      if (!fromNode || !toNode) return '';
-      var active = isEdgeActive(edge, state.scenarioId);
-      var geom = computeEdgePath(fromNode, toNode, edge.id);
-      return '<path d="' + geom.path + '" fill="none" stroke="' + (active ? '#2563EB' : '#CBD5E1') + '" stroke-width="' + (active ? 1.8 : 1.1) + '" stroke-opacity="' + (active ? '0.9' : '0.35') + '" ' + (edge.dashed ? 'stroke-dasharray="5 4"' : '') + ' marker-end="url(#arrow-' + (active ? 'active' : 'muted') + ')" />';
-    }).join('\\n');
-    var nodesSvg = DATA.ARCH_NODES.map(function (node) {
-      var p = palette[node.accent];
-      var active = isNodeActive(node, state.scenarioId);
-      return '<g opacity="' + (active ? '1' : '0.38') + '">' +
-        '<rect x="' + node.rect.x + '" y="' + node.rect.y + '" width="' + node.rect.w + '" height="' + node.rect.h + '" rx="8" fill="' + p.fill + '" stroke="' + p.stroke + '" stroke-width="1.5" />' +
-        '<text x="' + (node.rect.x + 14) + '" y="' + (node.rect.y + 26) + '" font-size="13" font-weight="700" fill="' + p.text + '">' + esc(node.title) + '</text>' +
-        '<text x="' + (node.rect.x + 14) + '" y="' + (node.rect.y + 47) + '" font-size="11" fill="#475569">' + esc(node.subtitle.slice(0, 44)) + '</text>' +
-        '<text x="' + (node.rect.x + 14) + '" y="' + (node.rect.y + 68) + '" font-size="10" fill="#64748B">' + esc(node.techStack.slice(0, 3).join(' · ')) + '</text>' +
-        '</g>';
-    }).join('\\n');
-    var svg = '<?xml version="1.0" encoding="UTF-8"?>\\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + height + '" width="' + width + '" height="' + height + '" style="font-family: \\'Plus Jakarta Sans\\', \\'Noto Sans SC\\', sans-serif; background: #FFFFFF;">' +
-      '<defs><marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB" /></marker>' +
-      '<marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#CBD5E1" /></marker></defs>' +
-      '<rect width="' + width + '" height="' + height + '" fill="#FFFFFF" />' +
-      layerSvg + projectContainerSvg + edgesSvg + nodesSvg + '</svg>';
+    var svg = renderInteractiveSvgDocument({
+      layers: DATA.LAYER_BANDS,
+      frameworks: DATA.FRAMEWORKS,
+      nodes: DATA.ARCH_NODES,
+      edges: DATA.ARCH_EDGES,
+      scenarios: DATA.SCENARIOS,
+      activeScenario: state.scenarioId,
+      activeFramework: state.frameworkId,
+      selectedNodeId: state.selectedNodeId,
+      computeEdgePathFn: computeEdgePath
+    });
     var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -247,7 +216,7 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    state.notice = '已导出当前视图矢量图 SVG';
+    state.notice = '已导出交互式架构图 SVG';
     render();
     setTimeout(function () {
       state.notice = null;
@@ -601,7 +570,7 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
               matrixNavBtn +
             '</nav>' +
             '<div class="flex items-center shrink-0">' +
-              '<button type="button" data-export-svg="1" class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">导出架构图 SVG</button>' +
+              '<button type="button" data-export-svg="1" class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">导出交互式 SVG</button>' +
             '</div>' +
           '</div>' +
         '</header>' +
@@ -685,9 +654,6 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
   render();
 })();
 `;
-
-  // Ensure buildExportableSvg reference is preserved for tree-shaking clarity if needed
-  void buildExportableSvg;
 
   return `<!doctype html>
 <html lang="zh-CN">

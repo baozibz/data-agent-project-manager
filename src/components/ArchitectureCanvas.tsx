@@ -20,6 +20,7 @@ interface ArchitectureCanvasProps {
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
   onExportDiagramHtml?: () => void;
+  onExportSvg?: () => void;
 }
 
 const NODE_SURFACE: Record<
@@ -59,6 +60,7 @@ export function ArchitectureCanvas({
   selectedNodeId,
   onSelectNode,
   onExportDiagramHtml,
+  onExportSvg,
 }: ArchitectureCanvasProps) {
   const connectedEdges = selectedNodeId ? new Set(getConnectedEdgeIds(selectedNodeId)) : null;
 
@@ -88,16 +90,28 @@ export function ArchitectureCanvas({
             />
             <span>S3 挂载与异步回调</span>
           </span>
-          {onExportDiagramHtml && (
-            <button
-              type="button"
-              onClick={onExportDiagramHtml}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:border-slate-500 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
-              <span>仅导出架构图 HTML</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onExportSvg && (
+              <button
+                type="button"
+                onClick={onExportSvg}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:border-slate-500 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                <span>导出交互式 SVG</span>
+              </button>
+            )}
+            {onExportDiagramHtml && (
+              <button
+                type="button"
+                onClick={onExportDiagramHtml}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:border-slate-500 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                <span>仅导出架构图 HTML</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

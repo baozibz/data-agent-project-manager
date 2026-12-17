@@ -7,6 +7,7 @@ import {
 import {
   FRAMEWORKS,
   SCENARIOS,
+  buildExportableSvg,
   getFrameworkById,
   getNodeById,
   getScenarioById,
@@ -76,6 +77,25 @@ export default function App() {
         ? '已导出纯架构图交互式 HTML'
         : '已导出完整交互式 HTML'
     );
+    window.setTimeout(() => setExportNotice(null), 2800);
+  };
+
+  const handleExportSvg = () => {
+    const svgContent = buildExportableSvg(
+      activeScenarioId,
+      activeFramework,
+      selectedNodeId
+    );
+    const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `iaudit-architecture-${activeScenarioId}-${activeFrameworkId}.svg`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setExportNotice('已导出交互式架构图 SVG');
     window.setTimeout(() => setExportNotice(null), 2800);
   };
 
@@ -186,6 +206,7 @@ export default function App() {
                 setSelectedNodeId((prev) => (prev === id ? null : id))
               }
               onExportDiagramHtml={() => exportHtml('diagram_only')}
+              onExportSvg={handleExportSvg}
             />
 
             <InspectorPanel
