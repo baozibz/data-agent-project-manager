@@ -1,0 +1,6 @@
+{
+  "name": "iAudit 审计项目空间架构图",
+  "description": "面向审计项目空间隔离、中台管理面调度、多框架 Agent 独立沙箱、S3 云文件系统同步挂载、MCP 服务与 DuckDB/Parquet 问数及长耗时异步工具执行的系统架构蓝图。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
