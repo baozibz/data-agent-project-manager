@@ -4,11 +4,12 @@ import {
   FRAMEWORKS,
   LAYER_BANDS,
   SCENARIOS,
+  applyNodeEdits,
   computeEdgePath,
   type ArchEdge,
   type ArchNode,
-  type FrameworkId,
   type FrameworkSpec,
+  type NodeEditsMap,
   type ScenarioId,
   type ScenarioSpec,
 } from './model';
@@ -20,8 +21,8 @@ export interface InteractiveSvgParams {
   edges: ArchEdge[];
   scenarios: ScenarioSpec[];
   activeScenario: ScenarioId;
-  activeFramework: FrameworkId;
   selectedNodeId: string | null;
+  nodeEdits?: NodeEditsMap;
   computeEdgePathFn: typeof computeEdgePath;
 }
 
@@ -75,6 +76,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
   const diagramOffsetY = 62;
   const detailY = 918;
   const height = 1044;
+  const edits = params.nodeEdits ?? {};
 
   const accentPalette: Record<
     ArchNode['accent'],
@@ -134,31 +136,12 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
     })
     .join('\n');
 
-  const fwWidths: Record<string, number> = {
-    opencode: 86,
-    pi: 46,
-    deepseekharness: 134,
-  };
-  let fwCursorX = 900;
-  const fwButtonsSvg = params.frameworks
-    .map((fw) => {
-      const w = fwWidths[fw.id] ?? 90;
-      const x = fwCursorX;
-      fwCursorX += w + 6;
-      const active = fw.id === params.activeFramework;
-      return `<g data-framework-btn="${escXml(fw.id)}" class="svg-btn" role="button" tabindex="0" aria-pressed="${active}">
-        <rect data-role="fw-bg" x="${x}" y="19" width="${w}" height="28" rx="6" fill="${active ? '#0F172A' : '#FFFFFF'}" stroke="${active ? '#0F172A' : '#CBD5E1'}" stroke-width="1" />
-        <text data-role="fw-text" x="${x + w / 2}" y="37" text-anchor="middle" font-size="11" font-family="'JetBrains Mono', ui-monospace, monospace" font-weight="${active ? '700' : '500'}" fill="${active ? '#FFFFFF' : '#334155'}">${escXml(fw.name)}</text>
-      </g>`;
-    })
-    .join('\n');
-
+  const frameworkSummary = params.frameworks.map((f) => f.name).join(' · ');
   const toolbarSvg = `
     <g>
       <rect x="14" y="12" width="1172" height="42" rx="9" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1" />
       ${scenarioTabsSvg}
-      <text x="890" y="37" text-anchor="end" font-size="11.5" font-weight="600" fill="#64748B">沙箱运行时框架：</text>
-      ${fwButtonsSvg}
+      <text x="1168" y="37" text-anchor="end" font-size="11.5" font-family="'JetBrains Mono', ui-monospace, monospace" fill="#475569">支持运行时：${escXml(frameworkSummary)}</text>
     </g>
   `;
 
@@ -180,12 +163,9 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
     })
     .join('\n');
 
-  const activeFwObj =
-    params.frameworks.find((f) => f.id === params.activeFramework) ?? params.frameworks[0];
-
   const projectContainerSvg = `
     <rect x="226" y="308" width="662" height="198" rx="10" fill="#ECFDF5" fill-opacity="0.5" stroke="#10B981" stroke-width="1.5" stroke-dasharray="6 4" />
-    <text data-role="project-a-title" x="242" y="328" font-size="11.5" font-weight="700" fill="#065F46">Project A 独立审计项目空间（框架：${escXml(activeFwObj.name)}）</text>
+    <text data-role="project-a-title" x="242" y="328" font-size="11.5" font-weight="700" fill="#065F46">Project A 独立审计项目空间（支持 ${escXml(frameworkSummary)}）</text>
     <rect x="898" y="308" width="268" height="198" rx="10" fill="#F1F5F9" fill-opacity="0.75" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="6 4" />
     <text x="912" y="328" font-size="11.5" font-weight="700" fill="#334155">Project B 强隔离边界（零共享）</text>
   `;
@@ -257,12 +237,8 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
       const isSelected = params.selectedNodeId === node.id;
       const isSandbox = node.id === 'sandbox_1' || node.id === 'sandbox_2';
 
-      const subtitleRaw =
-        isSandbox && node.id === 'sandbox_1'
-          ? '1 会话 = 1 Agent 运行时 · 独立容器隔离'
-          : node.subtitle;
       const maxSubUnits = Math.max(24, Math.floor((node.rect.w - 28) / 5.7));
-      const subLines = wrapLines(subtitleRaw, maxSubUnits, 2);
+      const subLines = wrapLines(node.subtitle, maxSubUnits, 2);
       const subTspans = subLines
         .map(
           (line, idx) =>
@@ -284,30 +260,38 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
             const cw = chipWidths[fw.id] ?? 60;
             const cx = chipX;
             chipX += cw + 5;
-            const highlighted =
-              node.id === 'sandbox_1' ? fw.id === params.activeFramework : fw.id === 'pi';
-            return `<g data-sandbox-chip="${escXml(node.id)}:${escXml(fw.id)}">
-              <rect data-role="chip-bg" x="${cx}" y="${chipY}" width="${cw}" height="19" rx="4" fill="${highlighted ? '#064E3B' : '#FFFFFF'}" stroke="${highlighted ? '#064E3B' : '#A7F3D0'}" stroke-width="1" />
-              <text data-role="chip-text" x="${cx + cw / 2}" y="${chipY + 13}" text-anchor="middle" font-size="9.5" font-family="'JetBrains Mono', ui-monospace, monospace" font-weight="${highlighted ? '700' : '500'}" fill="${highlighted ? '#FFFFFF' : '#475569'}">${escXml(fw.name)}</text>
+            return `<g>
+              <rect x="${cx}" y="${chipY}" width="${cw}" height="19" rx="4" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1" />
+              <text x="${cx + cw / 2}" y="${chipY + 13}" text-anchor="middle" font-size="9.5" font-family="'JetBrains Mono', ui-monospace, monospace" font-weight="600" fill="#065F46">${escXml(fw.name)}</text>
             </g>`;
           })
           .join('');
 
+        const patch = edits[node.id];
+        const workDir =
+          patch && patch.workDir !== undefined
+            ? patch.workDir
+            : node.id === 'sandbox_2'
+              ? '/workspace/session-b'
+              : '/workspace/session-a';
+        const mountLabel =
+          patch && patch.mountLabel !== undefined ? patch.mountLabel : '共享 /project-space';
+
         bottomSvg = `
           ${chipsSvg}
           <line x1="${node.rect.x + 14}" y1="${node.rect.y + 90}" x2="${node.rect.x + node.rect.w - 14}" y2="${node.rect.y + 90}" stroke="#A7F3D0" stroke-opacity="0.7" stroke-width="1" />
-          <text x="${node.rect.x + 14}" y="${node.rect.y + 106}" font-size="10" font-family="'JetBrains Mono', ui-monospace, monospace" fill="#064E3B">/workspace/project</text>
-          <text x="${node.rect.x + node.rect.w - 14}" y="${node.rect.y + 106}" text-anchor="end" font-size="10" font-family="'JetBrains Mono', ui-monospace, monospace" fill="#64748B">S3 同步挂载</text>
+          <text x="${node.rect.x + 14}" y="${node.rect.y + 106}" font-size="10" font-family="'JetBrains Mono', ui-monospace, monospace" fill="#064E3B">${escXml(wrapLines(workDir, 26, 1)[0] ?? '')}</text>
+          <text x="${node.rect.x + node.rect.w - 14}" y="${node.rect.y + 106}" text-anchor="end" font-size="10" font-family="'JetBrains Mono', ui-monospace, monospace" fill="#64748B">${escXml(wrapLines(mountLabel, 24, 1)[0] ?? '')}</text>
         `;
       } else {
-        const techText = wrapLines(node.techStack.slice(0, 3).join(' · '), maxSubUnits + 4, 1)[0] ?? '';
+        const techText = wrapLines(node.techStack.join(' · '), maxSubUnits + 4, 1)[0] ?? '';
         bottomSvg = `<text x="${node.rect.x + 14}" y="${node.rect.y + node.rect.h - 13}" font-size="10" font-family="'JetBrains Mono', ui-monospace, monospace" fill="#64748B">${escXml(techText)}</text>`;
       }
 
       return `
     <g data-node-id="${escXml(node.id)}" class="svg-node" opacity="${active ? '1' : '0.36'}" role="button" tabindex="0">
       <rect data-role="card-bg" x="${node.rect.x}" y="${node.rect.y}" width="${node.rect.w}" height="${node.rect.h}" rx="8" fill="${isSelected ? '#FFFFFF' : palette.fill}" stroke="${isSelected ? palette.selectedStroke : palette.stroke}" stroke-width="${isSelected ? '2.4' : '1.4'}" />
-      <text x="${node.rect.x + 14}" y="${node.rect.y + 24}" font-size="12.5" font-weight="700" fill="${palette.title}">${escXml(node.title)}</text>
+      <text x="${node.rect.x + 14}" y="${node.rect.y + 24}" font-size="12.5" font-weight="700" fill="${palette.title}">${escXml(wrapLines(node.title, maxSubUnits + 2, 1)[0] ?? '')}</text>
       <text x="${node.rect.x + 14}" y="${node.rect.y + 42}" font-size="10.8" fill="#475569">${subTspans}</text>
       ${bottomSvg}
     </g>`;
@@ -320,7 +304,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
 
   const initialDetailEyebrow = selectedNodeObj
     ? `${selectedNodeObj.category} · ${selectedNodeObj.isolationScope}`
-    : `当前场景链路 · ${activeScenarioObj.shortLabel}（框架：${activeFwObj.name}）`;
+    : `当前场景链路 · ${activeScenarioObj.shortLabel}`;
   const initialDetailTitle = selectedNodeObj ? selectedNodeObj.title : activeScenarioObj.label;
   const initialDetailLine1 = selectedNodeObj
     ? wrapLines(selectedNodeObj.summary, 132, 1)[0] ?? ''
@@ -339,7 +323,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
   const initialDetailLine3 = selectedNodeObj
     ? wrapLines(`技术栈: ${selectedNodeObj.techStack.join(' · ')}`, 140, 1)[0] ?? ''
     : wrapLines(
-        `框架入口: ${activeFwObj.sandboxEntry}  ·  提示：点击任意架构节点可查看职责边界与输入输出规约`,
+        `支持框架: ${frameworkSummary}  ·  提示：点击任意架构节点可查看职责边界与输入输出规约`,
         142,
         1
       )[0] ?? '';
@@ -367,7 +351,6 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
     accentPalette,
     state: {
       scenarioId: params.activeScenario,
-      frameworkId: params.activeFramework,
       selectedNodeId: params.selectedNodeId,
     },
   };
@@ -377,7 +360,6 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
   var DATA = ${escJsonForXml(runtimePayload)};
   var state = {
     scenarioId: DATA.state.scenarioId || 'all',
-    frameworkId: DATA.state.frameworkId || 'opencode',
     selectedNodeId: DATA.state.selectedNodeId || null
   };
 
@@ -389,10 +371,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
   for (var j = 0; j < DATA.scenarios.length; j++) {
     scenarioMap[DATA.scenarios[j].id] = DATA.scenarios[j];
   }
-  var fwMap = {};
-  for (var k = 0; k < DATA.frameworks.length; k++) {
-    fwMap[DATA.frameworks[k].id] = DATA.frameworks[k];
-  }
+  var frameworkSummary = DATA.frameworks.map(function (f) { return f.name; }).join(' · ');
 
   function wrapLines(text, maxUnits, maxLines) {
     var src = String(text || '').trim();
@@ -433,11 +412,9 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
 
   function syncSvgView() {
     var root = document.documentElement;
-    var activeFw = fwMap[state.frameworkId] || DATA.frameworks[0];
     var activeScenario = scenarioMap[state.scenarioId] || DATA.scenarios[0];
     var selectedNode = state.selectedNodeId ? nodeMap[state.selectedNodeId] : null;
 
-    // 1. Update 5 scenario tabs
     var tabs = root.querySelectorAll('[data-scenario-tab]');
     for (var t = 0; t < tabs.length; t++) {
       var tab = tabs[t];
@@ -456,50 +433,6 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
       }
     }
 
-    // 2. Update 3 framework toggle buttons + Project A title + Sandbox #1 chips
-    var fwBtns = root.querySelectorAll('[data-framework-btn]');
-    for (var f = 0; f < fwBtns.length; f++) {
-      var fBtn = fwBtns[f];
-      var fid = fBtn.getAttribute('data-framework-btn');
-      var isActiveFw = fid === state.frameworkId;
-      fBtn.setAttribute('aria-pressed', String(isActiveFw));
-      var fBg = fBtn.querySelector('[data-role="fw-bg"]');
-      var fText = fBtn.querySelector('[data-role="fw-text"]');
-      if (fBg) {
-        fBg.setAttribute('fill', isActiveFw ? '#0F172A' : '#FFFFFF');
-        fBg.setAttribute('stroke', isActiveFw ? '#0F172A' : '#CBD5E1');
-      }
-      if (fText) {
-        fText.setAttribute('font-weight', isActiveFw ? '700' : '500');
-        fText.setAttribute('fill', isActiveFw ? '#FFFFFF' : '#334155');
-      }
-    }
-
-    var projTitle = root.querySelector('[data-role="project-a-title"]');
-    if (projTitle) {
-      projTitle.textContent = 'Project A 独立审计项目空间（框架：' + activeFw.name + '）';
-    }
-
-    var sbChips = root.querySelectorAll('[data-sandbox-chip]');
-    for (var c = 0; c < sbChips.length; c++) {
-      var chip = sbChips[c];
-      var parts = (chip.getAttribute('data-sandbox-chip') || '').split(':');
-      var sbId = parts[0];
-      var chipFwId = parts[1];
-      var highlighted = sbId === 'sandbox_1' ? (chipFwId === state.frameworkId) : (chipFwId === 'pi');
-      var cBg = chip.querySelector('[data-role="chip-bg"]');
-      var cText = chip.querySelector('[data-role="chip-text"]');
-      if (cBg) {
-        cBg.setAttribute('fill', highlighted ? '#064E3B' : '#FFFFFF');
-        cBg.setAttribute('stroke', highlighted ? '#064E3B' : '#A7F3D0');
-      }
-      if (cText) {
-        cText.setAttribute('font-weight', highlighted ? '700' : '500');
-        cText.setAttribute('fill', highlighted ? '#FFFFFF' : '#475569');
-      }
-    }
-
-    // 3. Update architecture nodes active/dimmed visibility & selection border
     var connectedSet = null;
     if (selectedNode) {
       connectedSet = {};
@@ -529,7 +462,6 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
       }
     }
 
-    // 4. Update edges active/dimmed visibility, markers, animation & labels
     var edgeEls = root.querySelectorAll('[data-edge-id]');
     for (var m = 0; m < edgeEls.length; m++) {
       var eEl = edgeEls[m];
@@ -580,7 +512,6 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
       }
     }
 
-    // 5. Update bottom inspector strip
     var eyebrowEl = root.querySelector('[data-role="detail-eyebrow"]');
     var titleEl = root.querySelector('[data-role="detail-title"]');
     var line1El = root.querySelector('[data-role="detail-line1"]');
@@ -604,7 +535,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
       }
       if (clearBtn) clearBtn.setAttribute('visibility', 'visible');
     } else {
-      if (eyebrowEl) eyebrowEl.textContent = '当前场景链路 · ' + activeScenario.shortLabel + '（框架：' + activeFw.name + '）';
+      if (eyebrowEl) eyebrowEl.textContent = '当前场景链路 · ' + activeScenario.shortLabel;
       if (titleEl) titleEl.textContent = activeScenario.label;
       if (line1El) line1El.textContent = wrapLines(activeScenario.description, 132, 1)[0] || '';
       if (line2El) {
@@ -615,7 +546,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
       }
       if (line3El) {
         line3El.textContent = wrapLines(
-          '框架入口: ' + activeFw.sandboxEntry + '  ·  提示：点击任意架构节点可查看职责边界与输入输出规约',
+          '支持框架: ' + frameworkSummary + '  ·  提示：点击任意架构节点可查看职责边界与输入输出规约',
           142,
           1
         )[0] || '';
@@ -630,12 +561,6 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
     if (tabEl) {
       state.scenarioId = tabEl.getAttribute('data-scenario-tab') || 'all';
       state.selectedNodeId = null;
-      syncSvgView();
-      return;
-    }
-    var fwEl = target.closest('[data-framework-btn]');
-    if (fwEl) {
-      state.frameworkId = fwEl.getAttribute('data-framework-btn') || 'opencode';
       syncSvgView();
       return;
     }
@@ -660,7 +585,7 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
   document.documentElement.addEventListener('keydown', function (evt) {
     if (evt.key === 'Enter' || evt.key === ' ') {
       var t = evt.target;
-      if (t && t.closest && t.closest('[data-scenario-tab], [data-framework-btn], [data-clear-node], [data-node-id]')) {
+      if (t && t.closest && t.closest('[data-scenario-tab], [data-clear-node], [data-node-id]')) {
         evt.preventDefault();
         handleActivate(t);
       }
@@ -712,20 +637,26 @@ export function renderInteractiveSvgDocument(params: InteractiveSvgParams): stri
 </svg>`;
 }
 
+export interface BuildExportableSvgOptions {
+  selectedNodeId?: string | null;
+  nodeEdits?: NodeEditsMap;
+}
+
 export function buildExportableSvg(
   activeScenario: ScenarioId,
-  activeFramework: FrameworkSpec,
-  selectedNodeId: string | null = null
+  options: BuildExportableSvgOptions = {}
 ): string {
+  const nodeEdits = options.nodeEdits ?? {};
+  const effectiveNodes = applyNodeEdits(ARCH_NODES, nodeEdits);
   return renderInteractiveSvgDocument({
     layers: LAYER_BANDS,
     frameworks: FRAMEWORKS,
-    nodes: ARCH_NODES,
+    nodes: effectiveNodes,
     edges: ARCH_EDGES,
     scenarios: SCENARIOS,
     activeScenario,
-    activeFramework: activeFramework.id,
-    selectedNodeId,
+    selectedNodeId: options.selectedNodeId ?? null,
+    nodeEdits,
     computeEdgePathFn: computeEdgePath,
   });
 }

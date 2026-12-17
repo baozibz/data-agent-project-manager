@@ -71,6 +71,16 @@ export interface ScenarioSpec {
   }[];
 }
 
+export interface NodeCardEdit {
+  title?: string;
+  subtitle?: string;
+  techStackText?: string;
+  workDir?: string;
+  mountLabel?: string;
+}
+
+export type NodeEditsMap = Record<string, NodeCardEdit>;
+
 export const LAYER_BANDS: {
   id: LayerId;
   indexLabel: string;
@@ -308,15 +318,15 @@ export const ARCH_NODES: ArchNode[] = [
     id: 'sandbox_1',
     layer: 'sandbox_plane',
     title: 'Agent 沙箱 #1（会话 A）',
-    subtitle: '独立容器隔离 · OpenCode / Pi / DeepSeekHarness',
+    subtitle: '独立工作目录 · 通过项目空间共享访问项目文件',
     category: 'Project A 独立沙箱',
-    summary: '为会话 A 独占创建的隔离沙箱环境（CPU/内存/网络/进程全隔离），内部运行选定的 Agent 框架，并通过挂载目录共享项目文件。',
+    summary: '为会话 A 独占创建的隔离沙箱环境（CPU/内存/网络/进程全隔离），拥有独立沙箱工作目录，并通过项目空间同步挂载访问同一项目的文件。',
     responsibilities: [
-      '在隔离沙箱内执行 Agent 推理循环、脚本生成与本地临时计算',
-      '将 /workspace/project 目录实时双向同步挂载至项目 S3 云文件系统',
+      '在独立沙箱与工作目录 (/workspace/session-a) 内执行 Agent 推理与脚本计算',
+      '通过项目空间 (/project-space) 实时双向同步挂载项目 S3 云文件系统',
       '通过受控 MCP Client 通道调用中台授权的外部工具与问数服务',
     ],
-    techStack: ['Kata / gVisor', '多框架运行时', 'S3 Mount + MCP'],
+    techStack: ['Kata / gVisor', '独立工作目录', 'S3 项目空间挂载'],
     isolationScope: '单会话独立计算沙箱 + Project A 文件挂载权限',
     ioContract: {
       inputs: ['用户会话消息', 'S3 挂载共享文件', 'MCP 工具返回'],
@@ -330,7 +340,7 @@ export const ARCH_NODES: ArchNode[] = [
     id: 'sandbox_2',
     layer: 'sandbox_plane',
     title: 'Agent 沙箱 #2（会话 B）',
-    subtitle: '独立容器隔离 · 并发多框架运行时实例',
+    subtitle: '独立工作目录 · 并发访问同一项目空间文件',
     category: 'Project A 独立沙箱',
     summary: '同一项目内另一个并发会话拉起的独立 Agent 沙箱，可运行与沙箱 #1 不同的 Agent 框架，但挂载同一份 Project A S3 云文件系统。',
     responsibilities: [
@@ -866,6 +876,42 @@ export function isEdgeActiveInScenario(edge: ArchEdge, scenarioId: ScenarioId): 
 
 export function getConnectedEdgeIds(nodeId: string): string[] {
   return ARCH_EDGES.filter((e) => e.from === nodeId || e.to === nodeId).map((e) => e.id);
+}
+
+export function parseTechStackText(text: string): string[] {
+  return text
+    .split(/[·,，、|]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function applyNodeEdits(nodes: ArchNode[], edits: NodeEditsMap): ArchNode[] {
+  return nodes.map((node) => {
+    const patch = edits[node.id];
+    if (!patch) return node;
+    const nextTitle = patch.title !== undefined ? patch.title : node.title;
+    const nextSubtitle = patch.subtitle !== undefined ? patch.subtitle : node.subtitle;
+    const nextTechStack =
+      patch.techStackText !== undefined ? parseTechStackText(patch.techStackText) : node.techStack;
+    return {
+      ...node,
+      title: nextTitle,
+      subtitle: nextSubtitle,
+      techStack: nextTechStack,
+    };
+  });
+}
+
+export function getSandboxDisplayPaths(
+  nodeId: string,
+  edits: NodeEditsMap = {}
+): { workDir: string; mountLabel: string } {
+  const patch = edits[nodeId];
+  const defaultWorkDir = nodeId === 'sandbox_2' ? '/workspace/session-b' : '/workspace/session-a';
+  return {
+    workDir: patch?.workDir !== undefined ? patch.workDir : defaultWorkDir,
+    mountLabel: patch?.mountLabel !== undefined ? patch.mountLabel : '共享 /project-space',
+  };
 }
 
 export function computeEdgePath(

@@ -1,19 +1,14 @@
-import { FRAMEWORKS, type FrameworkId } from '../architecture/model';
-
-interface ArchitectureMatrixProps {
-  activeFrameworkId: FrameworkId;
-  onSelectFramework: (id: FrameworkId) => void;
-}
+import { FRAMEWORKS } from '../architecture/model';
 
 const ISOLATION_ROWS = [
   {
     dimension: 'Agent 运行时与计算沙箱',
-    withinProject: '1 会话 = 1 独立沙箱容器（进程、内存、临时计算互不干扰）',
+    withinProject: '1 会话 = 1 独立沙箱与独立工作目录（进程、内存、临时计算互不干扰）',
     acrossProjects: '按项目独立命名空间与网络策略，严禁跨项目通信',
   },
   {
     dimension: 'S3 云文件系统挂载',
-    withinProject: '同项目沙箱同步挂载同一 S3 前缀，文件与底稿实时共享',
+    withinProject: '同项目沙箱通过项目空间同步挂载同一 S3 前缀，文件与底稿实时共享',
     acrossProjects: '独立 Bucket Prefix 与 STS 临时凭证，跨项目不可挂载',
   },
   {
@@ -33,10 +28,7 @@ const ISOLATION_ROWS = [
   },
 ];
 
-export function ArchitectureMatrix({
-  activeFrameworkId,
-  onSelectFramework,
-}: ArchitectureMatrixProps) {
+export function ArchitectureMatrix() {
   return (
     <section
       id="architecture-matrix"
@@ -80,43 +72,27 @@ export function ArchitectureMatrix({
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-5">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              02. 多 Agent 框架运行时适配对比
+              02. 多 Agent 框架运行时适配说明
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              中台通过统一 Runtime Adapter 抽象，支持按审计任务特性为每个会话动态拉起不同框架。
+              中台通过统一 Runtime Adapter 抽象，支持按审计任务特性为每个会话动态拉起以下框架。
             </p>
 
             <div className="mt-5 divide-y divide-slate-200 border-t border-b border-slate-200">
-              {FRAMEWORKS.map((fw) => {
-                const isActive = fw.id === activeFrameworkId;
-                return (
-                  <div key={fw.id} className="py-4 flex items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">{fw.name}</span>
-                        <span className="text-xs text-slate-500">· {fw.runtimeMode}</span>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {fw.strengths[0]}
-                      </p>
-                      <div className="text-[11px] font-mono text-slate-500 pt-0.5">
-                        {fw.mcpBinding}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onSelectFramework(fw.id)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                        isActive
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
-                      }`}
-                    >
-                      {isActive ? '当前预览' : '切换预览'}
-                    </button>
+              {FRAMEWORKS.map((fw) => (
+                <div key={fw.id} className="py-4 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900">{fw.name}</span>
+                    <span className="text-xs text-slate-500">· {fw.runtimeMode}</span>
                   </div>
-                );
-              })}
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {fw.strengths[0]}
+                  </p>
+                  <div className="text-[11px] font-mono text-slate-500 pt-0.5">
+                    {fw.mcpBinding}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

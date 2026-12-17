@@ -1,22 +1,22 @@
 import { Download } from 'lucide-react';
 import {
   ARCH_EDGES,
-  ARCH_NODES,
   FRAMEWORKS,
   LAYER_BANDS,
   computeEdgePath,
   getConnectedEdgeIds,
-  getNodeById,
+  getSandboxDisplayPaths,
   isEdgeActiveInScenario,
   isNodeActiveInScenario,
   type ArchNode,
-  type FrameworkSpec,
+  type NodeEditsMap,
   type ScenarioId,
 } from '../architecture/model';
 
 interface ArchitectureCanvasProps {
+  nodes: ArchNode[];
+  nodeEdits: NodeEditsMap;
   activeScenario: ScenarioId;
-  activeFramework: FrameworkSpec;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
   onExportDiagramHtml?: () => void;
@@ -55,14 +55,16 @@ const NODE_SURFACE: Record<
 };
 
 export function ArchitectureCanvas({
+  nodes,
+  nodeEdits,
   activeScenario,
-  activeFramework,
   selectedNodeId,
   onSelectNode,
   onExportDiagramHtml,
   onExportSvg,
 }: ArchitectureCanvasProps) {
   const connectedEdges = selectedNodeId ? new Set(getConnectedEdgeIds(selectedNodeId)) : null;
+  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
 
   return (
     <div
@@ -75,7 +77,7 @@ export function ArchitectureCanvas({
             系统分层拓扑
           </span>
           <span aria-hidden="true">·</span>
-          <span>点击任意架构组件查看职责边界与输入输出规约</span>
+          <span>点击任意流程卡片可查看规约并自定义卡片内容</span>
           <span className="sm:hidden text-blue-700 font-medium">（左右滑动查看全图）</span>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 shrink-0">
@@ -199,7 +201,7 @@ export function ArchitectureCanvas({
               strokeDasharray="6 4"
             />
             <text x={242} y={328} fontSize="11.5" fontWeight="700" fill="#065F46">
-              Project A 独立项目空间（框架：{activeFramework.name}）
+              Project A 独立审计项目空间（支持 {FRAMEWORKS.map((f) => f.name).join(' · ')}）
             </text>
 
             <rect
@@ -220,8 +222,8 @@ export function ArchitectureCanvas({
 
             {/* Directed Connections */}
             {ARCH_EDGES.map((edge) => {
-              const fromNode = getNodeById(edge.from);
-              const toNode = getNodeById(edge.to);
+              const fromNode = nodeMap.get(edge.from);
+              const toNode = nodeMap.get(edge.to);
               if (!fromNode || !toNode) return null;
 
               const activeByScenario = isEdgeActiveInScenario(edge, activeScenario);
@@ -317,11 +319,12 @@ export function ArchitectureCanvas({
           ))}
 
           {/* Layer 3: Interactive Architecture Node Cards */}
-          {ARCH_NODES.map((node) => {
+          {nodes.map((node) => {
             const isSelected = selectedNodeId === node.id;
             const active = isNodeActiveInScenario(node, activeScenario);
             const surface = NODE_SURFACE[node.accent];
             const isSandbox = node.id === 'sandbox_1' || node.id === 'sandbox_2';
+            const sandboxPaths = isSandbox ? getSandboxDisplayPaths(node.id, nodeEdits) : null;
 
             const leftPct = (node.rect.x / 1200) * 100;
             const topPct = (node.rect.y / 845) * 100;
@@ -351,42 +354,30 @@ export function ArchitectureCanvas({
                     <span className={surface.title}>{node.title}</span>
                   </div>
                   <p className="text-[11px] text-slate-600 leading-snug mt-0.5 line-clamp-2">
-                    {isSandbox && node.id === 'sandbox_1'
-                      ? `1 会话 = 1 Agent 运行时 · 独立容器隔离`
-                      : node.subtitle}
+                    {node.subtitle}
                   </p>
                 </div>
 
-                {isSandbox ? (
+                {isSandbox && sandboxPaths ? (
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1.5 text-[10.5px] font-mono">
-                      {FRAMEWORKS.map((fw) => {
-                        const highlighted =
-                          node.id === 'sandbox_1'
-                            ? fw.id === activeFramework.id
-                            : fw.id === 'pi';
-                        return (
-                          <span
-                            key={fw.id}
-                            className={`px-1.5 py-0.5 rounded border ${
-                              highlighted
-                                ? 'bg-emerald-900 text-white border-emerald-900 font-semibold'
-                                : 'bg-white text-slate-600 border-emerald-200'
-                            }`}
-                          >
-                            {fw.name}
-                          </span>
-                        );
-                      })}
+                      {FRAMEWORKS.map((fw) => (
+                        <span
+                          key={fw.id}
+                          className="px-1.5 py-0.5 rounded border bg-white text-emerald-900 border-emerald-300 font-medium"
+                        >
+                          {fw.name}
+                        </span>
+                      ))}
                     </div>
-                    <div className="pt-1 border-t border-emerald-200/70 flex items-center justify-between gap-2 text-[10.5px] font-mono text-emerald-900">
-                      <span className="truncate">/workspace/project</span>
-                      <span className="shrink-0 text-slate-500">S3 同步挂载</span>
+                    <div className="pt-1 border-t border-emerald-200/70 flex items-center justify-between gap-1.5 text-[9.5px] tracking-tight font-mono text-emerald-900">
+                      <span className="truncate">{sandboxPaths.workDir}</span>
+                      <span className="shrink-0 text-slate-500">{sandboxPaths.mountLabel}</span>
                     </div>
                   </div>
                 ) : (
                   <div className="text-[10.5px] font-mono text-slate-500 truncate">
-                    {node.techStack.slice(0, 3).join(' · ')}
+                    {node.techStack.join(' · ')}
                   </div>
                 )}
               </button>

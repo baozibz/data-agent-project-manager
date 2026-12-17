@@ -6,11 +6,13 @@ import {
   FRAMEWORKS,
   LAYER_BANDS,
   SCENARIOS,
+  applyNodeEdits,
   buildExportableSvg,
   computeEdgePath,
   getConnectedEdgeIds,
   getFrameworkById,
   getNodeById,
+  getSandboxDisplayPaths,
   getScenarioById,
   isEdgeActiveInScenario,
   isNodeActiveInScenario,
@@ -71,11 +73,39 @@ test('computeEdgePath and getConnectedEdgeIds produce valid geometry and connect
   assert.ok(getConnectedEdgeIds('s3_cloud_fs').includes('e_sb1_s3'));
 });
 
+test('applyNodeEdits and getSandboxDisplayPaths apply user overrides without mutating ARCH_NODES', () => {
+  const edited = applyNodeEdits(ARCH_NODES, {
+    scene_ask_data: {
+      title: '自定义问数卡片',
+      subtitle: '直读 Parquet 数据集',
+      techStackText: 'DuckDB · Parquet · S3',
+    },
+    sandbox_1: {
+      workDir: '/sandbox/audit-01',
+      mountLabel: '项目文件共享挂载',
+    },
+  });
+
+  const editedAsk = edited.find((n) => n.id === 'scene_ask_data');
+  assert.equal(editedAsk?.title, '自定义问数卡片');
+  assert.equal(editedAsk?.subtitle, '直读 Parquet 数据集');
+  assert.deepEqual(editedAsk?.techStack, ['DuckDB', 'Parquet', 'S3']);
+  assert.equal(getNodeById('scene_ask_data')?.title, '场景 1 · 智能问数引擎');
+
+  const paths = getSandboxDisplayPaths('sandbox_1', {
+    sandbox_1: { workDir: '/sandbox/audit-01', mountLabel: '项目文件共享挂载' },
+  });
+  assert.equal(paths.workDir, '/sandbox/audit-01');
+  assert.equal(paths.mountLabel, '项目文件共享挂载');
+});
+
 test('buildExportableSvg emits valid SVG containing key iAudit labels', () => {
-  const svg = buildExportableSvg('ask_data', getFrameworkById('opencode'));
+  const svg = buildExportableSvg('ask_data');
   assert.ok(svg.startsWith('<?xml version="1.0"'));
   assert.ok(svg.includes('<svg'));
   assert.ok(svg.includes('Project A 独立审计项目空间'));
   assert.ok(svg.includes('DuckDB'));
   assert.ok(svg.includes('OpenCode'));
+  assert.ok(svg.includes('Pi'));
+  assert.ok(svg.includes('DeepSeekHarness'));
 });

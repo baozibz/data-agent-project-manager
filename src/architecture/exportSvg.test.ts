@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { buildExportableSvg } from './exportSvg';
-import { getFrameworkById } from './model';
 
-test('buildExportableSvg emits valid interactive XML SVG with 5 scenario tabs and framework toggles', () => {
-  const svg = buildExportableSvg('all', getFrameworkById('opencode'));
+test('buildExportableSvg emits valid interactive XML SVG with 5 scenario tabs and lists all 3 frameworks statically', () => {
+  const svg = buildExportableSvg('all');
   assert.ok(svg.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
   assert.ok(svg.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
   assert.ok(svg.trim().endsWith('</svg>'));
@@ -21,19 +20,33 @@ test('buildExportableSvg emits valid interactive XML SVG with 5 scenario tabs an
   }
 
   for (const fw of ['OpenCode', 'Pi', 'DeepSeekHarness']) {
-    assert.ok(svg.includes(fw), `Missing framework toggle: ${fw}`);
+    assert.ok(svg.includes(fw), `Missing listed framework: ${fw}`);
   }
 
   assert.ok(svg.includes('data-scenario-tab="ask_data"'));
-  assert.ok(svg.includes('data-framework-btn="pi"'));
+  assert.ok(!svg.includes('data-framework-btn='), 'Framework toggle buttons should not be present');
   assert.ok(svg.includes('data-node-id="scene_ask_data"'));
   assert.ok(svg.includes('data-edge-id="e_async_broker"'));
   assert.ok(svg.includes('data-role="detail-panel"'));
   assert.ok(svg.includes('data-clear-node="1"'));
 });
 
-test('embedded script inside exported interactive SVG parses cleanly via vm.Script', () => {
-  const svg = buildExportableSvg('ask_data', getFrameworkById('deepseekharness'), 'scene_ask_data');
+test('embedded script inside exported interactive SVG parses cleanly and preserves user card edits', () => {
+  const svg = buildExportableSvg('ask_data', {
+    selectedNodeId: 'scene_ask_data',
+    nodeEdits: {
+      scene_ask_data: {
+        title: '问数引擎 V2',
+        subtitle: '自定义 DuckDB 联邦问数',
+        techStackText: 'DuckDB · Parquet · S3',
+      },
+      sandbox_1: {
+        workDir: '/workspace/audit-a',
+        mountLabel: '项目文件共享目录',
+      },
+    },
+  });
+
   const match = svg.match(/<script type="application\/ecmascript"><!\[CDATA\[([\s\S]*?)\]\]><\/script>/);
   assert.ok(match && match[1], 'Exported SVG must contain a CDATA script block');
 
@@ -41,9 +54,9 @@ test('embedded script inside exported interactive SVG parses cleanly via vm.Scri
     new vm.Script(match[1]);
   });
 
-  // Initial selected node shows clear button visible and ask_data dimmed/active state
-  assert.ok(svg.includes('"scenarioId":"ask_data"'));
-  assert.ok(svg.includes('"frameworkId":"deepseekharness"'));
-  assert.ok(svg.includes('"selectedNodeId":"scene_ask_data"'));
+  assert.ok(svg.includes('问数引擎 V2'));
+  assert.ok(svg.includes('自定义 DuckDB 联邦问数'));
+  assert.ok(svg.includes('/workspace/audit-a'));
+  assert.ok(svg.includes('项目文件共享目录'));
   assert.ok(svg.includes('data-clear-node="1" class="svg-btn" visibility="visible"'));
 });
