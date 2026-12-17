@@ -10,11 +10,14 @@ import {
   type ScenarioId,
 } from './model';
 
+export type ExportHtmlMode = 'full' | 'diagram_only';
+
 export interface ExportHtmlOptions {
   initialScenario: ScenarioId;
   initialFramework: FrameworkId;
   initialSelectedNodeId: string | null;
   compiledCss?: string;
+  mode?: ExportHtmlMode;
 }
 
 export function collectDocumentCss(): string {
@@ -64,15 +67,22 @@ const FALLBACK_BASE_CSS = `
 `;
 
 export function buildInteractiveHtml(options: ExportHtmlOptions): string {
+  const mode: ExportHtmlMode = options.mode ?? 'full';
+  const initialNav =
+    options.initialScenario === 'ask_data' || options.initialScenario === 'async_tool'
+      ? options.initialScenario
+      : 'all';
   const cssContent = [FALLBACK_BASE_CSS, options.compiledCss ?? ''].filter(Boolean).join('\n');
 
   const payload = {
+    mode,
     LAYER_BANDS,
     FRAMEWORKS,
     ARCH_NODES,
     ARCH_EDGES,
     SCENARIOS,
     initialState: {
+      activeNav: initialNav,
       scenarioId: options.initialScenario,
       frameworkId: options.initialFramework,
       selectedNodeId: options.initialSelectedNodeId,
@@ -84,6 +94,7 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
 (function () {
   var DATA = ${escapeJsonForHtml(payload)};
   var state = {
+    activeNav: DATA.initialState.activeNav || 'all',
     scenarioId: DATA.initialState.scenarioId || 'all',
     frameworkId: DATA.initialState.frameworkId || 'opencode',
     selectedNodeId: DATA.initialState.selectedNodeId || null,
@@ -521,10 +532,14 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
       { id: 'ask_data', label: '智能问数' },
       { id: 'async_tool', label: '异步执行' }
     ].map(function (item) {
-      var active = state.scenarioId === item.id;
-      return '<button type="button" data-nav-scenario="' + item.id + '" class="py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ' +
+      var active = state.activeNav === item.id;
+      return '<button type="button" ' + (active ? 'aria-current="page" ' : '') + 'data-nav-scenario="' + item.id + '" class="py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ' +
         (active ? 'border-blue-600 text-slate-900 font-semibold' : 'border-transparent hover:text-slate-900') + '">' + item.label + '</button>';
     }).join('');
+
+    var matrixNavActive = state.activeNav === 'matrix';
+    var matrixNavBtn = '<button type="button" ' + (matrixNavActive ? 'aria-current="page" ' : '') + 'data-scroll-matrix="1" class="py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ' +
+      (matrixNavActive ? 'border-blue-600 text-slate-900 font-semibold' : 'border-transparent hover:text-slate-900') + '">隔离规约</button>';
 
     var scenarioTabs = DATA.SCENARIOS.map(function (s) {
       var isActive = s.id === state.scenarioId;
@@ -542,14 +557,48 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
       ? '<div role="status" class="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 shrink-0">' + esc(state.notice) + '</div>'
       : '';
 
+    var blueprintSection =
+      '<section id="architecture-blueprint" class="max-w-[1440px] mx-auto px-6 pt-7 pb-6 space-y-5">' +
+        '<div class="flex flex-col gap-4">' +
+          '<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">' +
+            '<div class="max-w-3xl space-y-1.5">' +
+              '<h1 class="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 text-balance">iAudit 审计项目空间系统架构图</h1>' +
+              '<p class="text-sm text-slate-600 leading-relaxed">中台管理面按“1 会话 = 1 Agent 运行时”动态调度多框架独立沙箱，同步挂载 S3 云文件系统实现项目内文件、结构化/非结构化数据与会话共享，并通过 MCP 驱动 DuckDB 问数与异步长耗时工具执行。</p>' +
+            '</div>' +
+            noticeHtml +
+          '</div>' +
+          '<div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">' +
+            '<div role="tablist" aria-label="核心架构场景过滤" class="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">' + scenarioTabs + '</div>' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<span class="text-xs font-medium text-slate-500 whitespace-nowrap">沙箱运行时框架：</span>' +
+              '<div role="group" aria-label="切换沙箱 Agent 框架" class="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">' + frameworkButtons + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_348px] gap-5 items-start">' +
+          renderCanvas(activeScenario, activeFramework) +
+          renderInspector(activeScenario, activeFramework, selectedNode) +
+        '</div>' +
+      '</section>';
+
+    if (DATA.mode === 'diagram_only') {
+      root.innerHTML =
+        '<div class="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">' +
+          '<main class="flex-1">' +
+            blueprintSection +
+          '</main>' +
+        '</div>';
+      return;
+    }
+
     root.innerHTML =
       '<div class="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">' +
         '<header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">' +
           '<div class="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">' +
-            '<a href="#architecture-blueprint" class="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">iAudit 审计项目空间架构</a>' +
+            '<a href="#architecture-blueprint" data-nav-brand="1" class="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">iAudit 审计项目空间架构</a>' +
             '<nav aria-label="架构视图导航" class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">' +
               navLinks +
-              '<button type="button" data-scroll-matrix="1" class="py-1 border-b-2 border-transparent hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">隔离规约</button>' +
+              matrixNavBtn +
             '</nav>' +
             '<div class="flex items-center shrink-0">' +
               '<button type="button" data-export-svg="1" class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">导出架构图 SVG</button>' +
@@ -557,28 +606,7 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
           '</div>' +
         '</header>' +
         '<main class="flex-1">' +
-          '<section id="architecture-blueprint" class="max-w-[1440px] mx-auto px-6 pt-7 pb-4 space-y-5">' +
-            '<div class="flex flex-col gap-4">' +
-              '<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">' +
-                '<div class="max-w-3xl space-y-1.5">' +
-                  '<h1 class="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 text-balance">iAudit 审计项目空间系统架构图</h1>' +
-                  '<p class="text-sm text-slate-600 leading-relaxed">中台管理面按“1 会话 = 1 Agent 运行时”动态调度多框架独立沙箱，同步挂载 S3 云文件系统实现项目内文件、结构化/非结构化数据与会话共享，并通过 MCP 驱动 DuckDB 问数与异步长耗时工具执行。</p>' +
-                '</div>' +
-                noticeHtml +
-              '</div>' +
-              '<div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">' +
-                '<div role="tablist" aria-label="核心架构场景过滤" class="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">' + scenarioTabs + '</div>' +
-                '<div class="flex flex-wrap items-center gap-2">' +
-                  '<span class="text-xs font-medium text-slate-500 whitespace-nowrap">沙箱运行时框架：</span>' +
-                  '<div role="group" aria-label="切换沙箱 Agent 框架" class="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">' + frameworkButtons + '</div>' +
-                '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_348px] gap-5 items-start">' +
-              renderCanvas(activeScenario, activeFramework) +
-              renderInspector(activeScenario, activeFramework, selectedNode) +
-            '</div>' +
-          '</section>' +
+          blueprintSection +
           renderMatrix(activeFramework) +
         '</main>' +
         '<footer class="border-t border-slate-200 bg-white py-5">' +
@@ -591,17 +619,30 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
   }
 
   document.addEventListener('click', function (event) {
-    var target = event.target.closest('button');
-    if (!target) return;
-
-    if (target.dataset.scenarioId) {
-      state.scenarioId = target.dataset.scenarioId;
+    var brandLink = event.target.closest('a[data-nav-brand]');
+    if (brandLink) {
+      state.activeNav = 'all';
+      state.scenarioId = 'all';
       state.selectedNodeId = null;
       render();
       return;
     }
+
+    var target = event.target.closest('button');
+    if (!target) return;
+
+    if (target.dataset.scenarioId) {
+      var sid = target.dataset.scenarioId;
+      state.scenarioId = sid;
+      state.selectedNodeId = null;
+      state.activeNav = (sid === 'ask_data' || sid === 'async_tool') ? sid : 'all';
+      render();
+      return;
+    }
     if (target.dataset.navScenario) {
-      state.scenarioId = target.dataset.navScenario;
+      var navId = target.dataset.navScenario;
+      state.activeNav = navId;
+      state.scenarioId = navId;
       state.selectedNodeId = null;
       render();
       var bp = document.getElementById('architecture-blueprint');
@@ -630,6 +671,8 @@ export function buildInteractiveHtml(options: ExportHtmlOptions): string {
       return;
     }
     if (target.dataset.scrollMatrix) {
+      state.activeNav = 'matrix';
+      render();
       var mx = document.getElementById('architecture-matrix');
       if (mx) mx.scrollIntoView({ behavior: 'smooth' });
       return;

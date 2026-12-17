@@ -45,4 +45,34 @@ test('exported HTML preserves initial state passed at export time', () => {
   assert.ok(html.includes('"scenarioId":"async_tool"'));
   assert.ok(html.includes('"frameworkId":"pi"'));
   assert.ok(html.includes('"selectedNodeId":"ctrl_async_broker"'));
+  assert.ok(html.includes('"mode":"full"'));
+  assert.ok(html.includes('"activeNav":"async_tool"'));
 });
+
+test('diagram_only mode omits matrix/header/footer in runtime while retaining all 5 scenario toggles', () => {
+  const html = buildInteractiveHtml({
+    initialScenario: 'all',
+    initialFramework: 'opencode',
+    initialSelectedNodeId: null,
+    mode: 'diagram_only',
+  });
+
+  assert.ok(html.includes('"mode":"diagram_only"'));
+  assert.ok(html.includes("if (DATA.mode === 'diagram_only')"));
+  for (const label of [
+    '全景架构',
+    '沙箱与S3挂载',
+    '场景1 · 问数',
+    '场景2 · 异步任务',
+    '项目隔离与共享',
+  ]) {
+    assert.ok(html.includes(label), `Missing scenario label: ${label}`);
+  }
+
+  const match = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(match && match[1]);
+  assert.doesNotThrow(() => {
+    new vm.Script(match[1]);
+  });
+});
+

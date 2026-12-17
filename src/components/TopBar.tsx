@@ -1,24 +1,24 @@
 import { Download } from 'lucide-react';
-import type { ScenarioId } from '../architecture/model';
+
+export type TopNavSection = 'all' | 'ask_data' | 'async_tool' | 'matrix';
 
 interface TopBarProps {
-  onSelectScenario: (scenarioId: ScenarioId) => void;
-  onScrollToMatrix: () => void;
+  activeNav: TopNavSection;
+  onSelectNav: (nav: TopNavSection) => void;
   onExportHtml: () => void;
-  activeScenario: ScenarioId;
 }
 
 export function TopBar({
-  onSelectScenario,
-  onScrollToMatrix,
+  activeNav,
+  onSelectNav,
   onExportHtml,
-  activeScenario,
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
       <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
         <a
           href="#architecture-blueprint"
+          onClick={() => onSelectNav('all')}
           className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
         >
           iAudit 审计项目空间架构
@@ -30,12 +30,10 @@ export function TopBar({
         >
           <button
             type="button"
-            onClick={() => {
-              onSelectScenario('all');
-              document.getElementById('architecture-blueprint')?.scrollIntoView({ behavior: 'smooth' });
-            }}
+            aria-current={activeNav === 'all' ? 'page' : undefined}
+            onClick={() => onSelectNav('all')}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-              activeScenario === 'all'
+              activeNav === 'all'
                 ? 'border-blue-600 text-slate-900 font-semibold'
                 : 'border-transparent hover:text-slate-900'
             }`}
@@ -44,12 +42,10 @@ export function TopBar({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onSelectScenario('ask_data');
-              document.getElementById('architecture-blueprint')?.scrollIntoView({ behavior: 'smooth' });
-            }}
+            aria-current={activeNav === 'ask_data' ? 'page' : undefined}
+            onClick={() => onSelectNav('ask_data')}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-              activeScenario === 'ask_data'
+              activeNav === 'ask_data'
                 ? 'border-blue-600 text-slate-900 font-semibold'
                 : 'border-transparent hover:text-slate-900'
             }`}
@@ -58,12 +54,10 @@ export function TopBar({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onSelectScenario('async_tool');
-              document.getElementById('architecture-blueprint')?.scrollIntoView({ behavior: 'smooth' });
-            }}
+            aria-current={activeNav === 'async_tool' ? 'page' : undefined}
+            onClick={() => onSelectNav('async_tool')}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-              activeScenario === 'async_tool'
+              activeNav === 'async_tool'
                 ? 'border-blue-600 text-slate-900 font-semibold'
                 : 'border-transparent hover:text-slate-900'
             }`}
@@ -72,8 +66,13 @@ export function TopBar({
           </button>
           <button
             type="button"
-            onClick={onScrollToMatrix}
-            className="py-1 border-b-2 border-transparent hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            aria-current={activeNav === 'matrix' ? 'page' : undefined}
+            onClick={() => onSelectNav('matrix')}
+            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              activeNav === 'matrix'
+                ? 'border-blue-600 text-slate-900 font-semibold'
+                : 'border-transparent hover:text-slate-900'
+            }`}
           >
             隔离规约
           </button>
@@ -86,7 +85,7 @@ export function TopBar({
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>导出交互式 HTML</span>
+            <span>导出完整 HTML</span>
           </button>
         </div>
       </div>

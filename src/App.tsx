@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { buildInteractiveHtml, collectDocumentCss } from './architecture/exportHtml';
+import {
+  buildInteractiveHtml,
+  collectDocumentCss,
+  type ExportHtmlMode,
+} from './architecture/exportHtml';
 import {
   FRAMEWORKS,
   SCENARIOS,
@@ -12,9 +16,10 @@ import {
 import { ArchitectureCanvas } from './components/ArchitectureCanvas';
 import { ArchitectureMatrix } from './components/ArchitectureMatrix';
 import { InspectorPanel } from './components/InspectorPanel';
-import { TopBar } from './components/TopBar';
+import { TopBar, type TopNavSection } from './components/TopBar';
 
 export default function App() {
+  const [activeNav, setActiveNav] = useState<TopNavSection>('all');
   const [activeScenarioId, setActiveScenarioId] = useState<ScenarioId>('all');
   const [activeFrameworkId, setActiveFrameworkId] = useState<FrameworkId>('opencode');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -27,40 +32,59 @@ export default function App() {
   const handleSelectScenario = (scenarioId: ScenarioId) => {
     setActiveScenarioId(scenarioId);
     setSelectedNodeId(null);
+    if (scenarioId === 'ask_data' || scenarioId === 'async_tool') {
+      setActiveNav(scenarioId);
+    } else {
+      setActiveNav('all');
+    }
   };
 
-  const handleExportHtml = () => {
+  const handleSelectNav = (nav: TopNavSection) => {
+    setActiveNav(nav);
+    if (nav === 'matrix') {
+      document.getElementById('architecture-matrix')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    setActiveScenarioId(nav);
+    setSelectedNodeId(null);
+    document.getElementById('architecture-blueprint')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const exportHtml = (mode: ExportHtmlMode) => {
     const compiledCss = collectDocumentCss();
     const htmlContent = buildInteractiveHtml({
       initialScenario: activeScenarioId,
       initialFramework: activeFrameworkId,
       initialSelectedNodeId: selectedNodeId,
       compiledCss,
+      mode,
     });
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `iaudit-architecture-${activeScenarioId}-${activeFrameworkId}.html`;
+    link.download =
+      mode === 'diagram_only'
+        ? `iaudit-diagram-${activeScenarioId}-${activeFrameworkId}.html`
+        : `iaudit-architecture-${activeScenarioId}-${activeFrameworkId}.html`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setExportNotice('已导出可独立运行的交互式 HTML');
+    setExportNotice(
+      mode === 'diagram_only'
+        ? '已导出纯架构图交互式 HTML'
+        : '已导出完整交互式 HTML'
+    );
     window.setTimeout(() => setExportNotice(null), 2800);
-  };
-
-  const handleScrollToMatrix = () => {
-    document.getElementById('architecture-matrix')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       <TopBar
-        activeScenario={activeScenarioId}
-        onSelectScenario={handleSelectScenario}
-        onScrollToMatrix={handleScrollToMatrix}
-        onExportHtml={handleExportHtml}
+        activeNav={activeNav}
+        onSelectNav={handleSelectNav}
+        onExportHtml={() => exportHtml('full')}
       />
 
       <main className="flex-1">
@@ -161,6 +185,7 @@ export default function App() {
               onSelectNode={(id) =>
                 setSelectedNodeId((prev) => (prev === id ? null : id))
               }
+              onExportDiagramHtml={() => exportHtml('diagram_only')}
             />
 
             <InspectorPanel
